@@ -1,0 +1,8 @@
+---
+- name: Esperar a que las máquinas estén disponibles por SSH
+  hosts: k8s_cluster
+  gather_facts: false
+  tasks:
+    - name: Esperar conexión SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 600

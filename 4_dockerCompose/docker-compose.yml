@@ -1,0 +1,19 @@
+services:
+  # Servidor web Apache
+  roberto1:
+    build: ./roberto1   # Construye la imagen con el index.html integrado (sin volúmenes)
+    container_name: roberto1   # Fija el nombre exacto exigido para el contenedor
+
+  # Servidor web Nginx
+  roberto2:
+    build: ./roberto2    # Construye la imagen con el index.html integrado (sin volúmenes)
+    container_name: roberto2   # Fija el nombre exacto exigido para el contenedor
+
+  # Balanceador de carga Nginx
+  balanceador:
+    build: ./balanceador     # Construye la imagen con la configuración de proxy inverso
+    ports:
+      - "8080:80"                # Único puerto publicado hacia el host
+    depends_on:                # Asegura que los backends arranquen antes que el balanceador
+      - roberto1
+      - roberto2

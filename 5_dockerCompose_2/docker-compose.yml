@@ -1,0 +1,141 @@
+services:
+  # Servicio de base de datos PostgreSQL: almacena los datos persistentes.
+  postgres_db:
+    # Versión fija de PostgreSQL para reproducir el mismo entorno.
+    image: postgres:16
+    container_name: postgres_roberto
+    # Variables usadas por la imagen oficial al crear la base de datos inicial.
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: clave1
+      POSTGRES_DB: roberto
+      # Ubicación personalizada dentro del contenedor para los datos de PostgreSQL.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      # Volumen administrado por Docker para que PostgreSQL pueda ajustar permisos.
+      - postgres_data:/var/lib/postgresql/data:rw
+      # Script SQL ejecutado automáticamente la primera vez que se inicializa la base.
+      - ./Productos.sql:/docker-entrypoint-initdb.d/Productos.sql
+    networks:
+      # Todos los servicios se comunican dentro de esta red privada.
+      - red_app
+    # Reinicia el contenedor si Docker o la máquina se reinician.
+    restart: unless-stopped
+
+  # Interfaz web para administrar PostgreSQL sin instalar un cliente local.
+  adminer:
+    image: adminer:latest
+    container_name: adminer_roberto
+    # El puerto 8080 del contenedor se publica como 9091 en el anfitrión.
+    ports:
+      - "9091:8080"
+    # Adminer se inicia después de que PostgreSQL esté declarado.
+    depends_on:
+      - postgres_db
+    networks:
+      - red_app
+    restart: unless-stopped
+
+  # Servidor web Apache que entrega HTML y reenvía PHP a PHP-FPM.
+  apache_web:
+    build:
+      # Construye la imagen usando el Dockerfile y los archivos de ./apache.
+      context: ./apache
+    container_name: apache_roberto
+    ports:
+      # Acceso HTTP desde el anfitrión por el puerto 9092.
+      - "9092:80"
+    depends_on:
+      # Apache necesita PHP-FPM para procesar archivos PHP y Fluentd para los logs.
+      - php_fpm
+      - fluentd
+    logging:
+      # Envía los logs del contenedor al servicio Fluentd mediante el protocolo Fluent.
+      driver: "fluentd"
+      options:
+        fluentd-address: "localhost:24224"
+        tag: "apache.logs"
+        # Permite que la aplicación continúe aunque Fluentd tarde en recibir logs.
+        fluentd-async: "true"
+    networks:
+      - red_app
+    restart: unless-stopped
+
+  # PHP-FPM ejecuta el código PHP sin exponer directamente ningún puerto público.
+  php_fpm:
+    build:
+      # Construye PHP a partir del Dockerfile localizado en ./php.
+      context: ./php
+    container_name: php_roberto
+    # Datos de conexión usados por index.php mediante variables de entorno.
+    environment:
+      DB_HOST: postgres_db
+      DB_PORT: 5432
+      DB_NAME: roberto
+      DB_USER: root
+      DB_PASS: clave1
+    volumes:
+      # El código PHP se monta para actualizarlo sin reconstruir la imagen.
+      - ./php/src:/var/www/html
+    depends_on:
+      # Espera a que el servicio PostgreSQL esté definido antes de iniciar.
+      - postgres_db
+    networks:
+      - red_app
+    restart: unless-stopped
+
+  # Fluentd recibe los logs de Apache y los reenvía a Elasticsearch.
+  fluentd:
+    build:
+      # Añade al contenedor oficial el plugin de Elasticsearch.
+      context: ./fluentd
+    container_name: fluentd_roberto
+    ports:
+      # Puertos TCP y UDP usados por el protocolo de entrada forward.
+      - "24224:24224"
+      - "24224:24224/udp"
+    depends_on:
+      # Fluentd necesita que Elasticsearch esté disponible como destino.
+      - elasticsearch
+    networks:
+      - red_app
+    restart: unless-stopped
+
+  # Elasticsearch almacena y permite buscar los registros recibidos por Fluentd.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: elasticsearch_roberto
+    environment:
+      # Configuración de ejecución como nodo único para un entorno local.
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      # Limita el uso de memoria Java asignada al contenedor.
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    networks:
+      - red_app
+    restart: unless-stopped
+
+  # Kibana ofrece una interfaz gráfica para visualizar los logs almacenados.
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    container_name: kibana_roberto
+    ports:
+      # Publica el puerto web de Kibana en el puerto 5601 del anfitrión.
+      - "5601:5601"
+    environment:
+      # Dirección interna de Elasticsearch dentro de la red Docker.
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - red_app
+    restart: unless-stopped
+
+# Red Docker compartida mediante la que los contenedores resuelven nombres DNS.
+networks:
+  red_app:
+    # El controlador bridge permite aislar y conectar estos contenedores.
+    driver: bridge
+
+volumes:
+  postgres_data:

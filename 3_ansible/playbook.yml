@@ -1,0 +1,47 @@
+---
+- name: Configuración de servidores WEB2 y WEB3
+  hosts: webservers
+  become: yes
+  vars:
+    mi_usuario: ubuntu
+
+  tasks:
+    - name: Crear el usuario ciber1
+      user:
+        name: "{{ mi_usuario }}"
+        state: present
+        create_home: yes
+
+    - name: Desinstalar apache2
+      apt:
+        name: apache2
+        state: absent
+        purge: yes
+
+    - name: Instalar nginx
+      apt:
+        name: nginx
+        state: present
+        update_cache: yes
+
+    - name: Comprobar que el servicio nginx está activo y funcionando
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Crear el directorio /var/www/html/app con permisos 755
+      file:
+        path: /var/www/html/app
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copiar el archivo ejemplo.html al directorio de destino
+      copy:
+        src: ejemplo.html
+        dest: /var/www/html/app/ejemplo.html
+        owner: root
+        group: root
+        mode: '0644'

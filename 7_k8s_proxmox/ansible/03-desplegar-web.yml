@@ -1,0 +1,79 @@
+---
+- name: Desplegar aplicación web Nginx en el clúster Kubernetes
+  hosts: master
+  become: yes
+  tasks:
+    - name: Crear manifiesto de despliegue web con nombre del alumno
+      copy:
+        dest: "/home/{{ k8s_username }}/web-{{ k8s_username }}.yaml"
+        owner: "{{ k8s_username }}"
+        group: "{{ k8s_username }}"
+        mode: "0644"
+        content: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: index-roberto
+          data:
+            index.html: |
+              <!DOCTYPE html>
+              <html lang="es">
+              <head>
+                <meta charset="UTF-8">
+                <title>Ejercicio 7 - Kubernetes</title>
+              </head>
+              <body>
+                <h1>Aplicación desplegada automáticamente con Terraform + Ansible en Kubernetes</h1>
+                <h2>Alumno: Roberto Ortiz García</h2>
+              </body>
+              </html>
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nginx-roberto
+          spec:
+            replicas: 2
+            selector:
+              matchLabels:
+                app: nginx-roberto
+            template:
+              metadata:
+                labels:
+                  app: nginx-roberto
+              spec:
+                containers:
+                  - name: nginx
+                    image: nginx:alpine
+                    ports:
+                      - containerPort: 80
+                    volumeMounts:
+                      - name: html-vol
+                        mountPath: /usr/share/nginx/html
+                volumes:
+                  - name: html-vol
+                    configMap:
+                      name: index-roberto
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: nginx-service
+          spec:
+            type: NodePort
+            selector:
+              app: nginx-roberto
+            ports:
+              - port: 80
+                targetPort: 80
+                nodePort: 30080
+
+    - name: Aplicar manifiesto en Kubernetes
+      command: "kubectl apply -f /home/{{ k8s_username }}/web-{{ k8s_username }}.yaml"
+      environment:
+        KUBECONFIG: "/home/{{ k8s_username }}/.kube/config"
+
+    - name: Esperar a que Nginx esté disponible
+      command: kubectl rollout status deployment/nginx-roberto --timeout=300s
+      environment:
+        KUBECONFIG: "/home/{{ k8s_username }}/.kube/config"

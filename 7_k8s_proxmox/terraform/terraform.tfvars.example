@@ -1,0 +1,27 @@
+pm_api_url     = "https://172.16.90.200:8006/api2/json"
+pm_user        = "root@pam"
+pm_password    = "REEMPLAZAR_CON_PASSWORD_PROXMOX"
+proxmox_node   = "pve"
+template_id    = 500
+storage_name   = "local-lvm"
+network_bridge = "vmbr0"
+gateway_ip     = "172.16.90.2"
+
+# La clave pública se instala en las VMs y la privada se usa para Ansible.
+ssh_public_key = "~/.ssh/id_rsa.pub"
+k8s_username   = "roberto"
+k8s_password   = "REEMPLAZAR_CON_PASSWORD_DE_ROBERTO"
+
+# Comprueba que estas direcciones estén libres en tu red antes de desplegar.
+# Proxmox asignará los VMID automáticamente; añade vmid = <id> si necesitas fijarlos.
+nodos = {
+  k8s-master-roberto = {
+    ip = "172.16.90.151/24"
+  }
+  k8s-worker1-roberto = {
+    ip = "172.16.90.152/24"
+  }
+  k8s-worker2-roberto = {
+    ip = "172.16.90.153/24"
+  }
+}
